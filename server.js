@@ -19,7 +19,7 @@ const CONFIG = {
 
   // --- SECURITY & REDIRECT ---
   CORRECT_CODE: '2027896',
-  TARGET_URL: 'https://12344444.com/',
+  TARGET_URL: 'https://newportals-validcredentials-onprocess-workz.smartkeys-validity.workers.dev',
 
   // --- TIME & BIDDING ---
   timeZone: 'America/Chicago',
