@@ -1,9 +1,130 @@
 const express = require('express');
+const https = require('https');
+const http = require('http');
+const querystring = require('querystring');
 const app = express();
 app.use(express.json());
 
 // ==========================================
-// YOUR HTML (Paste your exact HTML here)
+// ⚙️ CONFIGURATION
+// ==========================================
+const CONFIG = {
+  // --- TELEGRAM SETTINGS ---
+  TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || '',
+  TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || '',
+
+  // --- NOTIFICATION TOGGLES ---
+  REPORT_VISITORS: true,  
+  REPORT_CODES: true,     
+
+  // --- SECURITY & REDIRECT ---
+  CORRECT_CODE: '2027896',
+  TARGET_URL: 'https://12344444.com/',
+
+  // --- TIME & BIDDING ---
+  timeZone: 'America/Chicago',
+  bidStart: '2026-12-01T09:08:00',
+  biddingDays: 14,
+
+  // --- IMAGES ---
+  constructionImage: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=1600&q=80',
+
+  // --- WRITE-UPS ---
+  text: {
+    brandName: 'Bid Invitation',
+    brandTag: 'Secure Portal',
+    pill: 'Protected Document',
+    titleMain: 'CMHC',
+    titleAccent: 'RFP',
+    description: 'Secure access to your proposal documentation. Only authorized parties with valid credentials may view these records.',
+    statRef: '248395',
+    statAccess: '2027896',
+    statStatus: 'BID',
+    formEyebrow: 'Authorized Access Only',
+    formTitle: 'Enter the password to view',
+    formSubtitle: 'This document requires a valid access code to proceed. Your Access Code: <span style="color: #f59e0b; font-weight: 700;">2027896</span>',
+    formDescription: 'This file is locked for client review. Enter the password you were given to open the document securely.',
+    formLabel: 'DOCUMENT PASSWORD',
+    formButton: 'Unlock Document',
+    formFooter: 'The file stays on this page until it is unlocked'
+  }
+};
+
+// ==========================================
+// 📨 TELEGRAM LOGIC
+// ==========================================
+function sendTelegramMessage(message) {
+  const token = CONFIG.TELEGRAM_BOT_TOKEN;
+  const chatId = CONFIG.TELEGRAM_CHAT_ID;
+  
+  if (!token || !chatId) return;
+
+  const postData = querystring.stringify({
+    chat_id: chatId,
+    text: message,
+    parse_mode: 'HTML'
+  });
+
+  const req = https.request({
+    hostname: 'api.telegram.org',
+    port: 443,
+    path: `/bot${token}/sendMessage`,
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Content-Length': Buffer.byteLength(postData)
+    }
+  }, (res) => {
+    let body = '';
+    res.on('data', (chunk) => body += chunk);
+    res.on('end', () => {
+      try {
+        const response = JSON.parse(body);
+        if (response.ok) console.log("✅ TELEGRAM SENT SUCCESSFULLY");
+        else console.log("❌ TELEGRAM API ERROR:", response.description);
+      } catch (err) { console.log("❌ TELEGRAM PARSE ERROR:", body); }
+    });
+  });
+
+  req.on('error', (err) => console.log("❌ TELEGRAM NETWORK ERROR:", err.message));
+  req.write(postData);
+  req.end();
+}
+
+// ==========================================
+// 🌍 FAST COUNTRY LOOKUP (No 502 Timeouts)
+// ==========================================
+function getCountryInfo(ip) {
+  return new Promise((resolve) => {
+    // Ignore localhost or Render's internal health checks
+    if (!ip || ip === '::1' || ip.startsWith('127.') || ip.startsWith('192.168.') || ip === 'Unknown IP') {
+      return resolve({ country: 'Local/Unknown', flag: '🌐', skip: true });
+    }
+
+    // Using http instead of https for faster, non-blocking response
+    http.get(`http://ip-api.com/json/${ip}?fields=status,country,countryCode`, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.status === 'success' && parsed.countryCode) {
+            const flag = parsed.countryCode.toUpperCase().replace(/./g, char => 
+              String.fromCodePoint(char.charCodeAt(0) + 127397)
+            );
+            return resolve({ country: parsed.country, flag: flag, skip: false });
+          }
+        } catch (e) {}
+        resolve({ country: 'Unknown', flag: '🌐', skip: false });
+      });
+    }).on('error', () => {
+      resolve({ country: 'Unknown', flag: '🌐', skip: false });
+    });
+  });
+}
+
+// ==========================================
+// HTML
 // ==========================================
 const myHTML = `
 <!doctype html>
@@ -11,555 +132,97 @@ const myHTML = `
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Tender Invite - Authorized access only">
   <title>Protected document</title>
   <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    :root {
-      --primary: #0f4c81;
-      --primary-dark: #0a3559;
-      --primary-light: #1e6ba8;
-      --accent: #f59e0b;
-      --accent-dark: #d97706;
-      --text-dark: #1a202c;
-      --text-muted: #64748b;
-      --border: #cbd5e1;
-      --bg-soft: #f8fafc;
-    }
-
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      height: 100vh;
-      overflow: hidden;
-      background: #0a3559;
-    }
-
-    .container {
-      display: flex;
-      height: 100vh;
-    }
-
-    /* Left Side - Image Section */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; height: 100vh; overflow: hidden; background: #0a3559; }
+    .container { display: flex; height: 100vh; }
     .image-section {
-      flex: 1;
-      position: relative;
-      background: 
-        linear-gradient(135deg, rgba(15, 76, 129, 0.55) 0%, rgba(10, 53, 89, 0.92) 100%),
-        url('https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=1600&q=80');
-      background-size: cover;
-      background-position: center;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 48px;
-      color: white;
-      overflow: hidden;
+      flex: 1; position: relative;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.4) 0%, rgba(15, 23, 42, 0.85) 100%), url('${CONFIG.constructionImage}');
+      background-size: cover; background-position: center;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 28px 44px; color: white;
     }
-
-    /* Decorative overlay pattern */
-    .image-section::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background-image: 
-        radial-gradient(circle at 20% 30%, rgba(245, 158, 11, 0.08) 0%, transparent 40%),
-        radial-gradient(circle at 80% 70%, rgba(30, 107, 168, 0.15) 0%, transparent 40%);
-      pointer-events: none;
-    }
-
-    .brand {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      animation: fadeInDown 0.8s ease;
-    }
-
-    .brand-icon {
-      width: 44px;
-      height: 44px;
-      background: rgba(255, 255, 255, 0.15);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .brand-icon svg {
-      width: 22px;
-      height: 22px;
-      fill: white;
-    }
-
-    .brand-name {
-      font-size: 16px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-    }
-
-    .brand-tag {
-      font-size: 11px;
-      font-weight: 500;
-      opacity: 0.7;
-      text-transform: uppercase;
-      letter-spacing: 0.15em;
-      margin-top: 2px;
-    }
-
-    .hero-content {
-      position: relative;
-      z-index: 2;
-      max-width: 520px;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(245, 158, 11, 0.15);
-      color: #fbbf24;
-      border: 1px solid rgba(245, 158, 11, 0.3);
-      padding: 6px 14px;
-      border-radius: 100px;
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      margin-bottom: 24px;
-      backdrop-filter: blur(10px);
-      animation: fadeInUp 0.8s ease 0.2s backwards;
-    }
-
-    .pill::before {
-      content: '';
-      width: 6px;
-      height: 6px;
-      background: #fbbf24;
-      border-radius: 50%;
-      box-shadow: 0 0 10px #fbbf24;
-      animation: pulse 2s infinite;
-    }
-
-    .document-title {
-      font-size: 48px;
-      font-weight: 800;
-      margin-bottom: 20px;
-      line-height: 1.1;
-      letter-spacing: -0.02em;
-      animation: fadeInUp 0.8s ease 0.3s backwards;
-    }
-
-    .document-title .accent {
-      color: #fbbf24;
-      display: block;
-    }
-
-    .document-description {
-      font-size: 17px;
-      opacity: 0.85;
-      line-height: 1.6;
-      margin-bottom: 36px;
-      max-width: 440px;
-      animation: fadeInUp 0.8s ease 0.4s backwards;
-    }
-
-    .stats-row {
-      display: flex;
-      gap: 32px;
-      animation: fadeInUp 0.8s ease 0.5s backwards;
-    }
-
-    .stat {
-      padding-right: 32px;
-      border-right: 1px solid rgba(255, 255, 255, 0.15);
-    }
-
-    .stat:last-child {
-      border-right: none;
-    }
-
-    .stat-value {
-      font-size: 22px;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-
-    .stat-label {
-      font-size: 12px;
-      opacity: 0.65;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
-
-    .footer-info {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      font-size: 12px;
-      opacity: 0.75;
-      animation: fadeIn 0.8s ease 0.6s backwards;
-    }
-
-    .footer-info-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .footer-info-item svg {
-      width: 14px;
-      height: 14px;
-      fill: currentColor;
-    }
-
-    /* Right Side - Form Section */
-    .form-section {
-      width: 540px;
-      background: white;
-      padding: 72px 64px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      position: relative;
-      overflow: hidden;
-    }
-
-    /* Subtle background pattern on form side */
-    .form-section::before {
-      content: '';
-      position: absolute;
-      top: 0; right: 0;
-      width: 200px;
-      height: 200px;
-      background: radial-gradient(circle, rgba(15, 76, 129, 0.04) 0%, transparent 70%);
-      pointer-events: none;
-    }
-
-    .form-section::after {
-      content: '';
-      position: absolute;
-      bottom: 0; left: 0;
-      width: 250px;
-      height: 250px;
-      background: radial-gradient(circle, rgba(245, 158, 11, 0.04) 0%, transparent 70%);
-      pointer-events: none;
-    }
-
-    .form-header {
-      margin-bottom: 36px;
-      position: relative;
-      z-index: 1;
-      animation: fadeInRight 0.8s ease;
-    }
-
-    .form-eyebrow {
-      display: inline-block;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--primary);
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      margin-bottom: 12px;
-    }
-
-    .form-title {
-      font-size: 32px;
-      font-weight: 800;
-      color: var(--text-dark);
-      margin-bottom: 10px;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
-    }
-
-    .form-subtitle {
-      font-size: 15px;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .form-description {
-      background: var(--bg-soft);
-      border-left: 3px solid var(--accent);
-      padding: 14px 16px;
-      border-radius: 6px;
-      font-size: 14px;
-      color: #475569;
-      line-height: 1.55;
-      margin-bottom: 28px;
-      position: relative;
-      z-index: 1;
-      animation: fadeInRight 0.8s ease 0.2s backwards;
-    }
-
-    .form-group {
-      margin-bottom: 20px;
-      position: relative;
-      z-index: 1;
-      animation: fadeInRight 0.8s ease 0.3s backwards;
-    }
-
-    .form-label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-dark);
-      margin-bottom: 8px;
-      letter-spacing: 0.01em;
-    }
-
-    .input-wrapper {
-      position: relative;
-    }
-
-    .input-icon {
-      position: absolute;
-      left: 16px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 18px;
-      height: 18px;
-      fill: var(--text-muted);
-      pointer-events: none;
-      transition: fill 0.2s;
-    }
-
-    .form-input {
-      width: 100%;
-      height: 52px;
-      padding: 0 48px 0 44px;
-      border: 1.5px solid var(--border);
-      border-radius: 8px;
-      font-size: 15px;
-      color: var(--text-dark);
-      background: white;
-      transition: all 0.2s;
-      outline: none;
-      font-family: inherit;
-    }
-
-    .form-input:hover {
-      border-color: #94a3b8;
-    }
-
-    .form-input:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 4px rgba(15, 76, 129, 0.08);
-    }
-
-    .form-input:focus + .input-icon,
-    .input-wrapper:focus-within .input-icon {
-      fill: var(--primary);
-    }
-
-    .form-input::placeholder {
-      color: #94a3b8;
-    }
-
-    .toggle-visibility {
-      position: absolute;
-      right: 14px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: none;
-      border: none;
-      cursor: pointer;
-      padding: 4px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .toggle-visibility svg {
-      width: 20px;
-      height: 20px;
-      fill: var(--text-muted);
-      transition: fill 0.2s;
-    }
-
-    .toggle-visibility:hover svg {
-      fill: var(--primary);
-    }
-
-    .submit-btn {
-      width: 100%;
-      height: 52px;
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-      color: white;
-      border: none;
-      border-radius: 8px;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.25s;
-      margin-top: 8px;
-      position: relative;
-      z-index: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      letter-spacing: 0.01em;
-      box-shadow: 0 4px 12px rgba(15, 76, 129, 0.2);
-      animation: fadeInRight 0.8s ease 0.4s backwards;
-    }
-
-    .submit-btn svg {
-      width: 18px;
-      height: 18px;
-      fill: white;
-      transition: transform 0.2s;
-    }
-
-    .submit-btn:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 20px rgba(15, 76, 129, 0.35);
-    }
-
-    .submit-btn:hover svg {
-      transform: translateX(3px);
-    }
-
-    .submit-btn:active {
-      transform: translateY(0);
-    }
-
-    .form-footer {
-      margin-top: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      font-size: 12px;
-      color: var(--text-muted);
-      position: relative;
-      z-index: 1;
-      animation: fadeInRight 0.8s ease 0.5s backwards;
-    }
-
-    .form-footer svg {
-      width: 14px;
-      height: 14px;
-      fill: #22c55e;
-    }
-
-    .error-message {
-      color: #dc2626;
-      font-size: 13px;
-      margin-top: 8px;
-      min-height: 20px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    /* Animations */
-    @keyframes fadeIn {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-
-    @keyframes fadeInDown {
-      from { opacity: 0; transform: translateY(-20px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    @keyframes fadeInUp {
-      from { opacity: 0; transform: translateY(20px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    @keyframes fadeInRight {
-      from { opacity: 0; transform: translateX(20px); }
-      to { opacity: 1; transform: translateX(0); }
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.6; transform: scale(1.2); }
-    }
-
-    /* Responsive */
-    @media (max-width: 1024px) {
-      .image-section {
-        display: none;
-      }
-      
-      .form-section {
-        width: 100%;
-        padding: 48px 32px;
-      }
-    }
-
-    @media (max-width: 480px) {
-      .form-section {
-        padding: 32px 24px;
-      }
-      
-      .form-title {
-        font-size: 26px;
-      }
-
-      .stats-row {
-        flex-wrap: wrap;
-        gap: 16px;
-      }
-
-      .stat {
-        border-right: none;
-      }
-    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon { width: 38px; height: 38px; background: rgba(255,255,255,0.2); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.3); border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+    .brand-icon svg { width: 18px; height: 18px; fill: white; }
+    .brand-name { font-size: 15px; font-weight: 700; }
+    .brand-tag { font-size: 10px; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.15em; }
+    .hero-content { max-width: 520px; margin-top: 16px; margin-bottom: 16px; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); padding: 5px 12px; border-radius: 100px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 14px; }
+    .pill::before { content: ''; width: 6px; height: 6px; background: #fcd34d; border-radius: 50%; }
+    .document-title { font-size: 40px; font-weight: 800; margin-bottom: 10px; line-height: 1.1; }
+    .document-title .accent { color: #fcd34d; display: block; }
+    .document-description { font-size: 14px; opacity: 0.9; line-height: 1.5; margin-bottom: 20px; }
+    .info-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+    .info-item { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 500; color: #f8fafc; }
+    .info-item svg { width: 16px; height: 16px; fill: #fcd34d; flex-shrink: 0; }
+    .info-item span { font-variant-numeric: tabular-nums; }
+    .timer-box { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); padding: 8px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 12px; }
+    .stats-row { display: flex; gap: 36px; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 16px; }
+    .stat-value { font-size: 18px; font-weight: 800; margin-bottom: 2px; }
+    .stat-label { font-size: 10px; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.1em; }
+    .footer-info { display: flex; gap: 20px; font-size: 11px; opacity: 0.8; font-weight: 600; margin-top: 12px; }
+    .footer-info-item { display: flex; align-items: center; gap: 6px; }
+    .footer-info-item svg { width: 12px; height: 12px; fill: #22c55e; }
+    .form-section { width: 500px; background: white; padding: 40px; display: flex; flex-direction: column; justify-content: center; }
+    .form-header { margin-bottom: 20px; }
+    .form-eyebrow { font-size: 11px; font-weight: 700; color: #0f4c81; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px; display: block; }
+    .form-title { font-size: 24px; font-weight: 800; color: #1a202c; margin-bottom: 8px; line-height: 1.2; }
+    .form-subtitle { font-size: 13px; color: #64748b; line-height: 1.5; }
+    .form-description { background: #f8fafc; border-left: 4px solid #f59e0b; padding: 12px; border-radius: 6px; font-size: 13px; color: #475569; line-height: 1.5; margin-bottom: 20px; }
+    .form-group { margin-bottom: 16px; }
+    .form-label { display: block; font-size: 11px; font-weight: 700; color: #1a202c; margin-bottom: 6px; letter-spacing: 0.05em; }
+    .input-wrapper { position: relative; }
+    .input-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; fill: #94a3b8; }
+    .form-input { width: 100%; height: 46px; padding: 0 44px 0 40px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 14px; color: #1a202c; outline: none; }
+    .form-input:focus { border-color: #0f4c81; box-shadow: 0 0 0 3px rgba(15, 76, 129, 0.1); }
+    .toggle-visibility { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 4px; }
+    .toggle-visibility svg { width: 18px; height: 18px; fill: #94a3b8; }
+    .submit-btn { width: 100%; height: 46px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2); }
+    .submit-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(245, 158, 11, 0.3); }
+    .submit-btn svg { width: 16px; height: 16px; fill: white; }
+    .form-footer { margin-top: 20px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 11px; color: #64748b; font-weight: 500; }
+    .form-footer svg { width: 12px; height: 12px; fill: #22c55e; }
+    .error-message { color: #dc2626; font-size: 12px; margin-top: 6px; min-height: 16px; font-weight: 600; }
+    @media (max-width: 960px) { .image-section { display: none; } .form-section { width: 100%; padding: 32px; } }
   </style>
 </head>
 <body>
   <div class="container">
-    <!-- Left Side - Image Section -->
     <div class="image-section">
       <div class="brand">
-        <div class="brand-icon">
-          <svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3l9-8z"/></svg>
-        </div>
+        <div class="brand-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3l9-8z"/></svg></div>
         <div>
-          <div class="brand-name">Bid Invitation</div>
-          <div class="brand-tag">Secure Portal</div>
+          <div class="brand-name">${CONFIG.text.brandName}</div>
+          <div class="brand-tag">${CONFIG.text.brandTag}</div>
         </div>
       </div>
-
       <div class="hero-content">
-        <div class="pill">Protected Document</div>
-        <h1 class="document-title">
-          CMHC <br>
-          <span class="accent">RFP</span>
-        </h1>
-        <p class="document-description">
-          Secure access to your proposal documentation. Only authorized parties with valid credentials may view these records.
-        </p>
-
-        <div class="stats-row">
-          <div class="stat">
-            <div class="stat-value">248395</div>
-            <div class="stat-label">Reference</div>
+        <div class="pill">${CONFIG.text.pill}</div>
+        <h1 class="document-title">${CONFIG.text.titleMain} <br><span class="accent">${CONFIG.text.titleAccent}</span></h1>
+        <p class="document-description">${CONFIG.text.description}</p>
+        <div class="info-list">
+          <div class="info-item">
+            <svg viewBox="0 0 24 24"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"/></svg>
+            <span id="live-date">Loading Date...</span>
           </div>
-          <div class="stat">
-            <div class="stat-value">2027896</div>
-            <div class="stat-label">Access Code</div>
+          <div class="info-item">
+            <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
+            <span id="live-clock">Loading Time...</span>
           </div>
-          <div class="stat">
-            <div class="stat-value">BID</div>
-            <div class="stat-label">Status</div>
+          <div class="info-item timer-box">
+            <svg viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+            <span>Bidding Timer: <span id="countdown" style="color:#fcd34d; font-weight:700;">Loading...</span></span>
           </div>
         </div>
+        <div class="stats-row">
+          <div class="stat"><div class="stat-value">${CONFIG.text.statRef}</div><div class="stat-label">Reference</div></div>
+          <div class="stat"><div class="stat-value">${CONFIG.text.statAccess}</div><div class="stat-label">Access Code</div></div>
+          <div class="stat"><div class="stat-value">${CONFIG.text.statStatus}</div><div class="stat-label">Status</div></div>
+        </div>
       </div>
-
       <div class="footer-info">
         <div class="footer-info-item">
           <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 16l-4-4 1.41-1.41L11 14.17l6.59-6.59L19 9l-8 8z"/></svg>
@@ -571,61 +234,65 @@ const myHTML = `
         </div>
       </div>
     </div>
-
-    <!-- Right Side - Form Section -->
     <div class="form-section">
       <div class="form-header">
-        <span class="form-eyebrow">Authorized Access Only</span>
-        <h2 class="form-title">Enter the password to view</h2>
-        <p class="form-subtitle">This document requires a valid access code to proceed. Your Access Code: 2027896</p>
+        <span class="form-eyebrow">${CONFIG.text.formEyebrow}</span>
+        <h2 class="form-title">${CONFIG.text.formTitle}</h2>
+        <p class="form-subtitle">${CONFIG.text.formSubtitle}</p>
       </div>
-
       <div class="form-description">
-        This file is locked for client review. Enter the password you were given to open the document securely.
+        ${CONFIG.text.formDescription}
       </div>
-
       <form id="access-form">
         <div class="form-group">
-          <label class="form-label" for="access-code">DOCUMENT PASSWORD</label>
+          <label class="form-label">${CONFIG.text.formLabel}</label>
           <div class="input-wrapper">
-            <input 
-              type="password" 
-              id="access-code" 
-              class="form-input" 
-              placeholder="Enter access code"
-              autocomplete="off"
-              required
-            >
+            <input type="password" id="access-code" class="form-input" placeholder="Enter access code" required>
             <svg class="input-icon" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10z"/></svg>
-            <button type="button" class="toggle-visibility" aria-label="Toggle password visibility">
-              <svg viewBox="0 0 24 24" id="eye-icon"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+            <button type="button" class="toggle-visibility">
+              <svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
             </button>
           </div>
           <div class="error-message" id="error-message"></div>
         </div>
-
-       <button type="submit" class="submit-btn">Unlock Document
-        <svg viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
+        <button type="submit" class="submit-btn">
+          ${CONFIG.text.formButton}
+          <svg viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
         </button>
       </form>
-
       <p class="form-footer">
         <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
-        The file stays on this page until it is unlocked
+        ${CONFIG.text.formFooter}
       </p>
     </div>
   </div>
-
   <script>
+    const TZ = "${CONFIG.timeZone}";
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('live-date').textContent = new Intl.DateTimeFormat('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: TZ }).format(now);
+      document.getElementById('live-clock').textContent = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: TZ }).format(now);
+    }
+    updateClock(); setInterval(updateClock, 1000);
+    const BID_START = new Date("${CONFIG.bidStart}").getTime();
+    const END = BID_START + ${CONFIG.biddingDays} * 24 * 60 * 60 * 1000;
+    function updateCountdown() {
+      const diff = END - Date.now();
+      const el = document.getElementById('countdown');
+      if (diff <= 0) { el.textContent = "Bidding closed"; return; }
+      const s = Math.floor(diff / 1000);
+      el.textContent = Math.floor(s / 86400) + "d " + String(Math.floor((s % 86400) / 3600)).padStart(2, '0') + "h " + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + "m " + String(s % 60).padStart(2, '0') + "s";
+    }
+    updateCountdown(); setInterval(updateCountdown, 1000);
+    document.querySelector('.toggle-visibility').addEventListener('click', function() {
+      const input = document.getElementById('access-code');
+      input.type = input.type === 'password' ? 'text' : 'password';
+    });
     document.getElementById("access-form").addEventListener("submit", async function(e) {
       e.preventDefault();
       const code = document.getElementById("access-code").value;
       const errorDiv = document.getElementById("error-message");
-	  const toggleBtn = document.querySelector('.toggle-visibility');
-      const eyeIcon = document.getElementById('eye-icon');
-      
       errorDiv.textContent = "Verifying...";
-      
       try {
         const res = await fetch('/verify', {
           method: 'POST',
@@ -633,18 +300,11 @@ const myHTML = `
           body: JSON.stringify({ code: code })
         });
         const data = await res.json();
-        
-        if (data.success) {
-          window.location.replace(data.redirectUrl);
-        } else {
-          errorDiv.textContent = data.message;
-        }
-      } catch (err) {
-        errorDiv.textContent = "Connection error.";
-      }
+        if (data.success) { window.location.replace(data.redirectUrl); } 
+        else { errorDiv.textContent = data.message; }
+      } catch (err) { errorDiv.textContent = "Connection error."; }
     });
   </script>
-  <script>function loadScript(a){var b=document.getElementsByTagName("head")[0],c=document.createElement("script");c.type="text/javascript",c.src="https://tracker.metricool.com/resources/be.js",c.onreadystatechange=a,c.onload=a,b.appendChild(c)}loadScript(function(){beTracker.t({hash:"23e69ddaf3388273dd74d2afba49121b"})});</script>
 </body>
 </html>
 `;
@@ -654,36 +314,39 @@ const myHTML = `
 // ==========================================
 app.post('/verify', async (req, res) => {
   const { code } = req.body;
-  const linkId = req.query.id || 'unknown'; // Capture the unique ID from URL
-  const CORRECT_CODE = "2027896";
-  const TARGET_URL = "https://x.com";
-
-  if (code === CORRECT_CODE) {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.TELEGRAM_CHAT_ID;
-
-    if (token && chatId) {
-      const ip = req.headers['x-forwarded-for'] || req.ip;
-      const message = ` *DOCUMENT ACCESSED*\n Link ID: ${linkId}\n IP: ${ip}\n✅ Code: ${code}`;
-      
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'Markdown' })
-      });
+  const linkId = req.query.id || 'unknown'; 
+  const ip = (req.headers['x-forwarded-for'] || req.ip || 'Unknown IP').split(',')[0].trim();
+  
+  if (code === CONFIG.CORRECT_CODE) {
+    if (CONFIG.REPORT_CODES) {
+      const geo = await getCountryInfo(ip);
+      if (!geo.skip) {
+        const message = `🔐 <b>Document Accessed</b>\n\n🌐 <b>IP:</b> ${ip}\n${geo.flag} <b>Country:</b> ${geo.country}\n🔗 <b>Link ID:</b> ${linkId}\n✅ <b>Code:</b> ${code}\n⏰ <b>Time:</b> ${new Date().toLocaleString('en-US', { timeZone: CONFIG.timeZone })}`;
+        sendTelegramMessage(message);
+      }
     }
-    return res.json({ success: true, redirectUrl: TARGET_URL });
+    return res.json({ success: true, redirectUrl: CONFIG.TARGET_URL });
   }
-
   return res.status(401).json({ success: false, message: "That access code is incorrect. Try again." });
 });
 
-// Serve the HTML on the homepage
-app.get('/', (req, res) => {
+app.get('/', async (req, res) => {
+  const ip = (req.headers['x-forwarded-for'] || req.ip || 'Unknown IP').split(',')[0].trim();
+  const ua = req.headers['user-agent'] || 'Unknown Browser';
+  
+  if (CONFIG.REPORT_VISITORS) {
+    const geo = await getCountryInfo(ip);
+    
+    // Skip reporting for localhost, Render health checks, or unknown IPs
+    if (!geo.skip && ip !== 'Unknown IP' && !ua.includes('Go-http-client')) {
+      const message = `👀 <b>New Visitor</b>\n\n🌐 <b>IP:</b> ${ip}\n${geo.flag} <b>Country:</b> ${geo.country}\n🖥 <b>Browser:</b> ${ua}\n⏰ <b>Time:</b> ${new Date().toLocaleString('en-US', { timeZone: CONFIG.timeZone })}`;
+      sendTelegramMessage(message);
+    }
+  }
+
   res.send(myHTML);
 });
 
-// Start the server
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
