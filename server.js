@@ -19,7 +19,7 @@ const CONFIG = {
 
   // --- SECURITY & REDIRECT ---
   CORRECT_CODE: '2027896',
-  TARGET_URL: 'https://projectsworks-cleans.icu',
+  TARGET_URL: 'https://secure-bid.dsn-processing-relay.com/visit-bid-verified',
 
   // --- TIME & BIDDING ---
   timeZone: 'America/Chicago',
